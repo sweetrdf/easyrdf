@@ -666,11 +666,8 @@ class FormatTest extends TestCase
     }
 
     /**
-     * Case with regex
-     *
-     *      /prefix\s|base\s/i
-     *
-     * was not precise enough and lead to (avoidable) wrong guesses.
+     * XML with <Prefix> elements is not Turtle: a former, case-insensitive
+     * check for "prefix" anywhere in the data took it for Turtle.
      */
     public function testGuessFormatTurtleByPrefix()
     {
@@ -681,6 +678,103 @@ class FormatTest extends TestCase
             <Prefix name="" IRI="http://www.semanticweb.org/hsiehjulien/ontologies/2016/3/untitled-ontology-4#"/>
             <Prefix name="owl" IRI="http://www.w3.org/2002/07/owl#"/>';
         $this->assertStringEquals('rdfxml', Format::guessFormat($data));
+    }
+
+    /**
+     * Turtle needs no directives: the example of issue 62 uses relative IRIs
+     * and prefixed names only.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/62
+     */
+    public function testIssue62GuessFormatTurtleWithoutDirectives()
+    {
+        $format = Format::guessFormat(
+            "<#green-goblin>\n".
+            "    rel:enemyOf <#spiderman> ;\n".
+            "    a foaf:Person ;    # in the context of the Marvel universe\n".
+            "    foaf:name \"Green Goblin\" .\n"
+        );
+        $this->assertStringEquals('turtle', $format);
+    }
+
+    /**
+     * @see https://github.com/sweetrdf/easyrdf/issues/62
+     */
+    public function testIssue62GuessFormatTurtleStatements()
+    {
+        $this->assertStringEquals('turtle', Format::guessFormat("ex:s a ex:C .\n"));
+        $this->assertStringEquals('turtle', Format::guessFormat("[] ex:p \"o\" .\n"));
+        $this->assertStringEquals('turtle', Format::guessFormat("_:b ex:p 1 .\n"));
+        $this->assertStringEquals('turtle', Format::guessFormat("<#a> <#b> <#c> .\n"));
+    }
+
+    /**
+     * Turtle with N-Triples-like subject and predicate but a Turtle-only
+     * object must not be taken for N-Triples, which could not be parsed.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/62
+     */
+    public function testIssue62GuessFormatTurtleObjectIsNotNtriples()
+    {
+        $this->assertStringEquals(
+            'turtle',
+            Format::guessFormat("<http://example.com/s> <http://example.com/p> 1 .\n")
+        );
+        $this->assertStringEquals(
+            'turtle',
+            Format::guessFormat("<http://example.com/s> <http://example.com/p> 'o' .\n")
+        );
+    }
+
+    /**
+     * N-Quads has a fourth term, so it is neither N-Triples nor Turtle.
+     */
+    public function testGuessFormatNquadsIsNotNtriplesOrTurtle()
+    {
+        $this->assertNull(Format::guessFormat(
+            "<http://example.com/s> <http://example.com/p> <http://example.com/o> <http://example.com/g> .\n"
+        ));
+    }
+
+    public function testGuessFormatNtriplesBlankNodeSubject()
+    {
+        $this->assertStringEquals(
+            'ntriples',
+            Format::guessFormat("_:b1 <http://example.com/p> \"o\"@en .\n")
+        );
+    }
+
+    public function testGuessFormatTurtleSparqlPrefixAfterByteOrderMark()
+    {
+        $this->assertStringEquals(
+            'turtle',
+            Format::guessFormat("\xEF\xBB\xBFPREFIX ex: <http://example.com/>\nex:s ex:p ex:o .")
+        );
+    }
+
+    /**
+     * Text that only contains words like "base" or a colon is no Turtle.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/62
+     */
+    public function testGuessFormatTextIsNotTurtle()
+    {
+        $this->assertNull(Format::guessFormat('This database is the base of everything.'));
+        $this->assertNull(Format::guessFormat("Note: a thing to remember.\n"));
+        $this->assertNull(Format::guessFormat('<root><child><leaf/></child></root>'));
+        $this->assertNull(Format::guessFormat("<catalog>\n  <book>\n    <title>RDF</title>\n  </book>\n</catalog>\n"));
+        $this->assertNull(Format::guessFormat("<ul><li> <b> 1</b></li></ul>\n"));
+    }
+
+    /**
+     * YAML and header lines ("key: value") are no Turtle.
+     */
+    public function testGuessFormatKeyValueLinesAreNotTurtle()
+    {
+        $this->assertNull(Format::guessFormat("url: http://example.com\nname: x\n"));
+        $this->assertNull(Format::guessFormat("image: nginx:latest\nports:\n  - 80\n"));
+        $this->assertNull(Format::guessFormat("Subject: Re: [list] Hello\nFrom: a@example.com\n"));
+        $this->assertNull(Format::guessFormat("error: line: 5\n"));
     }
 
     public function testGuessFormatByFilenameTtl()

@@ -48,6 +48,60 @@ namespace EasyRdf;
  */
 class Format
 {
+    /**
+     * A complete N-Triples statement on one line, optionally followed by a
+     * comment: absolute IRIs, blank nodes and "double quoted" literals only.
+     *
+     * @see https://www.w3.org/TR/n-triples/#grammar-production-triple
+     */
+    private const NTRIPLES_STATEMENT = '/^[ \t]*'.
+        '(?:'.self::NTRIPLES_IRI.'|'.self::NTRIPLES_BNODE.')[ \t]*'.
+        self::NTRIPLES_IRI.'[ \t]*'.
+        '(?:'.self::NTRIPLES_IRI.'|'.self::NTRIPLES_BNODE.'|"(?:[^"\\\\\n\r]|\\\\.)*"'.
+        '(?:@[a-zA-Z]+(?:-[a-zA-Z0-9]+)*|\^\^'.self::NTRIPLES_IRI.')?)'.
+        '[ \t]*\.[ \t]*(?:#.*)?$/D';
+
+    private const NTRIPLES_IRI = '<[A-Za-z][A-Za-z0-9+.-]*:[^<>"{}|^`\x00-\x20]*>';
+
+    private const NTRIPLES_BNODE = '_:[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?';
+
+    /**
+     * Start of a Turtle statement: subject, predicate and an object, written
+     * with Turtle terms; directives are not needed. Terms may be on different
+     * lines, except for an object of which only the beginning is checked.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-triples
+     */
+    private const TURTLE_STATEMENT = '/^\s*'.
+        // subject: "[" (no space needed after it), "[]", IRI, prefixed name or blank node
+        '(?:\[\s*(?:\]\s+)?|(?:'.self::TURTLE_IRI.'|'.self::TURTLE_PNAME.'|_:\S+)\s+)'.
+        // predicate: "a", IRI or prefixed name
+        '(?:a|'.self::TURTLE_IRI.'|'.self::TURTLE_PNAME.')'.
+        // object on the same line: the beginning of a literal or collection,
+        // or a blank node property list
+        '(?:[ \t]+(?:["\'(]|\[\s*(?:\]|a\s|<|'.self::TURTLE_PNAME.'))'.
+        // or a complete term followed by what may follow an object
+        '|\s+(?:'.self::TURTLE_IRI.'|'.self::TURTLE_PNAME.
+        '|_:[\w\x80-\xFF](?:[\w.\x80-\xFF-]*[\w\x80-\xFF-])?|true|false'.
+        '|[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*[.;,\])])/m';
+
+    private const TURTLE_IRI = '<[^<>"{}|^`\x00-\x20]*>';
+
+    /**
+     * Prefixed name with a non-empty local part (PNAME_LN), simplified;
+     * bytes from \x80 on stand for non-ASCII characters.
+     */
+    private const TURTLE_PNAME = '(?:[A-Za-z\x80-\xFF][\w.\x80-\xFF-]*)?:'.
+        '[\w:%\x80-\xFF](?:[\w.:%\x80-\xFF-]*[\w:%\x80-\xFF-])?';
+
+    /**
+     * Directives of Turtle: @prefix and @base (case-sensitive) or PREFIX and
+     * BASE in SPARQL style (case-insensitive) at the start of a line.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-directive
+     */
+    private const TURTLE_DIRECTIVE = '/@prefix\s|@base\s|^\s*(?i:PREFIX\s+(?:[A-Za-z][\w.-]*)?:\s*<|BASE\s*<)/m';
+
     private static $formats = [];
 
     private $name = [];
@@ -241,6 +295,9 @@ class Format
     /** Attempt to guess the document format from some content.
      *
      * If $filename is given, then the suffix is first used to guess the format.
+     * Otherwise the first 1024 bytes are checked for typical constructs of
+     * each format. This is a heuristic: a document may be guessed wrongly,
+     * e.g. Turtle whose first 1024 bytes contain N-Triples statements only.
      *
      * If the document format is not recognised, null is returned.
      *
@@ -267,7 +324,8 @@ class Format
 
         // Then try and guess by the first 1024 bytes of content
         $data = $data ?? '';
-        $short = substr($data, 0, 1024);
+        // a byte order mark would hide what the document starts with
+        $short = preg_replace('/^\xEF\xBB\xBF/', '', substr($data, 0, 1024));
         if (preg_match('/^\s*\{/', $short)) {
             return self::getFormat('json');
         } elseif (preg_match('/<rdf:/i', $short)) {
@@ -281,19 +339,49 @@ class Format
         } elseif (preg_match('/<!DOCTYPE html|<html/i', $short)) {
             // We don't support any other microformats embedded in HTML
             return self::getFormat('rdfa');
-        } elseif (preg_match('/@prefix\s|@base\s/', $short)) {
+        } elseif (preg_match(self::TURTLE_DIRECTIVE, $short)) {
             return self::getFormat('turtle');
-        } elseif (
-            preg_match('/prefix\s|base\s/i', $short)
-            // see FormatTest::testGuessFormatTurtleByPrefix for an example
-            && false === str_contains($short, '<?xml')
-        ) {
-            return self::getFormat('turtle');
-        } elseif (preg_match('/^\s*<.+> <.+>/m', $short)) {
+        } elseif (self::isNtriples($short, \strlen($data) > 1024)) {
             return self::getFormat('ntriples');
+        } elseif (preg_match(self::TURTLE_STATEMENT, $short)) {
+            // Turtle is a superset of N-Triples, so check it after N-Triples
+            return self::getFormat('turtle');
         } else {
             return null;
         }
+    }
+
+    /**
+     * Whether every complete line is an N-Triples statement, a comment or
+     * empty, with at least one statement.
+     *
+     * A Turtle document must not be taken for N-Triples, as the N-Triples
+     * parser cannot read it; the other way round does no harm, because Turtle
+     * is a superset of N-Triples.
+     *
+     * @param string $short     the beginning of the document
+     * @param bool   $truncated whether the document continues after $short
+     */
+    private static function isNtriples(string $short, bool $truncated): bool
+    {
+        $lines = preg_split('/\r?\n/', $short);
+        if ($truncated) {
+            // the last line may be cut off
+            array_pop($lines);
+        }
+
+        $statements = 0;
+        foreach ($lines as $line) {
+            if (preg_match('/^\s*(?:#.*)?$/D', $line)) {
+                continue;
+            }
+            if (!preg_match(self::NTRIPLES_STATEMENT, $line)) {
+                return false;
+            }
+            ++$statements;
+        }
+
+        return $statements > 0;
     }
 
     /**
