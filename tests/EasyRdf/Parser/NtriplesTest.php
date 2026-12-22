@@ -273,19 +273,76 @@ class NtriplesTest extends TestCase
         $this->assertSame('😀', $b->getValue());
     }
 
+    /**
+     * U+FFFFFFFF is not a Unicode code point.
+     */
     public function testParseUnicode6()
     {
-        $count = $this->parser->parse(
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage('invalid code point in escape sequence: \UFFFFFFFF on line 1');
+        $this->parser->parse(
             $this->graph,
             '<http://example.com/a> <http://example.com/b> "\UFFFFFFFF" .',
             'ntriples',
             null
         );
-        $this->assertSame(1, $count);
+    }
 
-        $a = $this->graph->resource('http://example.com/a');
-        $b = $a->get('<http://example.com/b>');
-        $this->assertSame('', $b->getValue());
+    /**
+     * An escaped backslash is decoded to one backslash, and the character
+     * after it is not decoded again.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/87
+     */
+    public function testIssue87EscapedBackslash()
+    {
+        $this->parser->parse(
+            $this->graph,
+            '<http://example.com/s> <http://example.com/latex> "\\\\(A_{\\\\rm{e}}\\\\)" .'."\n".
+            '<http://example.com/s> <http://example.com/uchar> "\\\\u0041" .'."\n".
+            '<http://example.com/s> <http://example.com/echar> "a\\\\nb" .'."\n".
+            '<http://example.com/s> <http://example.com/lowerHex> "\\u00e9" .'."\n",
+            'ntriples',
+            null
+        );
+
+        $s = $this->graph->resource('http://example.com/s');
+        $this->assertSame('\(A_{\rm{e}}\)', $s->get('<http://example.com/latex>')->getValue());
+        $this->assertSame('\u0041', $s->get('<http://example.com/uchar>')->getValue());
+        $this->assertSame('a\nb', $s->get('<http://example.com/echar>')->getValue());
+        $this->assertSame('é', $s->get('<http://example.com/lowerHex>')->getValue());
+    }
+
+    /**
+     * @see https://www.w3.org/TR/n-triples/#grammar-production-ECHAR
+     */
+    public function testParseInvalidEscape()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage('invalid escape sequence: \a on line 2');
+        $this->parser->parse(
+            $this->graph,
+            "# line 1\n".'<http://example.com/s> <http://example.com/p> "\a" .'."\n",
+            'ntriples',
+            null
+        );
+    }
+
+    /**
+     * Only \u and \U are allowed in IRIs.
+     *
+     * @see https://www.w3.org/TR/n-triples/#grammar-production-IRIREF
+     */
+    public function testParseInvalidEscapeInIri()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage('invalid escape sequence: \n on line 1');
+        $this->parser->parse(
+            $this->graph,
+            '<http://example.com/s> <http://example.com/p> <http://example.com/\n> .'."\n",
+            'ntriples',
+            null
+        );
     }
 
     public function testParseComment()

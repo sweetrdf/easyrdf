@@ -846,7 +846,7 @@ class Turtle extends Ntriples
         }
 
         // Unescape any escape sequences
-        $uri = $this->unescapeString($uri);
+        $uri = $this->unescapeIri($uri);
 
         return [
             'type' => 'uri',
@@ -1156,6 +1156,15 @@ class Turtle extends Ntriples
         if ($this->bytePos < 0) {
             $this->bytePos = 0;
         }
+    }
+
+    /**
+     * Creates the exception for an invalid escape sequence, reported at the
+     * end of the string or IRI that contains it.
+     */
+    protected function escapeError(string $message): Exception
+    {
+        return $this->parseError($message);
     }
 
     /**

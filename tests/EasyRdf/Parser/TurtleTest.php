@@ -769,6 +769,71 @@ class TurtleTest extends TestCase
     }
 
     /**
+     * An escaped backslash is decoded to one backslash, and the character
+     * after it is not decoded again.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/87
+     */
+    public function testIssue87EscapedBackslash()
+    {
+        $graph = new Graph();
+        $this->turtleParser->parse(
+            $graph,
+            '@prefix ex: <http://example.com/> .'."\n".
+            'ex:s ex:latex "\\\\(A_{\\\\rm{e}}\\\\)" ;'."\n".
+            '  ex:uchar "\\\\u0041" ;'."\n".
+            '  ex:echar """a\\\\nb""" ;'."\n".
+            "  ex:single 'c\\\\\\'' ;\n".
+            '  ex:lowerHex "\\u00e9" .'."\n",
+            'turtle',
+            $this->baseUri
+        );
+
+        $s = $graph->resource('http://example.com/s');
+        $this->assertSame('\(A_{\rm{e}}\)', $s->get('<http://example.com/latex>')->getValue());
+        $this->assertSame('\u0041', $s->get('<http://example.com/uchar>')->getValue());
+        $this->assertSame('a\nb', $s->get('<http://example.com/echar>')->getValue());
+        $this->assertSame("c\\'", $s->get('<http://example.com/single>')->getValue());
+        $this->assertSame('é', $s->get('<http://example.com/lowerHex>')->getValue());
+    }
+
+    /**
+     * @see https://www.w3.org/TR/turtle/#grammar-production-ECHAR
+     */
+    public function testInvalidEscapeBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            'Turtle Parse Error: invalid escape sequence: \a on line 2, column 15'
+        );
+        $this->turtleParser->parse(
+            new Graph(),
+            "@prefix ex: <http://example.com/> .\nex:s ex:p \"\\a\" .\n",
+            'turtle',
+            $this->baseUri
+        );
+    }
+
+    /**
+     * Only \u and \U are allowed in IRIs.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-IRIREF
+     */
+    public function testInvalidEscapeInIriBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            'Turtle Parse Error: invalid escape sequence: \n on line 1, column 25'
+        );
+        $this->turtleParser->parse(
+            new Graph(),
+            '<http://example.com/s\n> <http://example.com/p> "o" .',
+            'turtle',
+            $this->baseUri
+        );
+    }
+
+    /**
      * A dot after a number belongs to the number only if digits or an
      * exponent follow it, otherwise it terminates the statement, also at the
      * end of the input and directly before a comment or the next subject.
