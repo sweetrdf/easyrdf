@@ -1,0 +1,8 @@
+@prefix ex: <http://example.org/>.
+ex:s ex:integer 1.
+ex:s ex:negative -1.#comment
+ex:s ex:decimal 1.5.
+ex:s ex:leadingDot .5.
+ex:s ex:double 1.e5.
+ex:s ex:list ( 1 2.5 3e1 ).
+ex:s ex:next 4.ex:s ex:last 5.

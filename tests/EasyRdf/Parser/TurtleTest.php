@@ -591,10 +591,10 @@ class TurtleTest extends TestCase
 
     public function testIssue51Bad()
     {
-        // Test long literals with missing end
+        // The dot after ":SubjectWithEndDot" terminates the name, so no predicate follows
         $this->expectException('EasyRdf\Parser\Exception');
         $this->expectExceptionMessage(
-            'Turtle Parse Error: Illegal predicate type: literal on line 7, column 19'
+            "Turtle Parse Error: expected an RDF value here, found '.' on line 7, column 19"
         );
         $this->parseTurtle('turtle/gh51-sweetrdf-dot-in-name-bad.ttl');
     }
@@ -730,5 +730,43 @@ class TurtleTest extends TestCase
     {
         $this->expectException('EasyRdf\Parser\Exception');
         $this->parseTurtle('turtle/gh80-sweetrdf-bnode-ends-with-dots-bad.ttl');
+    }
+
+    /**
+     * A dot after a number belongs to the number only if digits or an
+     * exponent follow it, otherwise it terminates the statement, also at the
+     * end of the input and directly before a comment or the next subject.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-DECIMAL
+     */
+    public function testNumberFollowedByDotTerminatesStatement()
+    {
+        $this->turtleTestCase('number-dot-terminates-statement');
+    }
+
+    /**
+     * A dot is not a value: inside a collection it used to be parsed as an
+     * empty number without being consumed, which looped forever and used up
+     * all memory.
+     */
+    public function testCollectionWithDotBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            "Turtle Parse Error: expected an RDF value here, found '.' on line 2, column 17"
+        );
+        $this->parseTurtle('turtle/collection-dot-bad.ttl');
+    }
+
+    /**
+     * A missing object used to be parsed as an empty integer literal.
+     */
+    public function testObjectMissingBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            "Turtle Parse Error: expected an RDF value here, found '.' on line 2, column 11"
+        );
+        $this->parseTurtle('turtle/object-missing-bad.ttl');
     }
 }

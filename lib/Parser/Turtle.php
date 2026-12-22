@@ -71,6 +71,13 @@ class Turtle extends Ntriples
     protected $dataLength;
 
     /**
+     * INTEGER, DECIMAL and DOUBLE of the Turtle grammar, the alternatives
+     * ordered so that the longest match wins; \G anchors it at the current
+     * read position.
+     */
+    private const NUMBER_PATTERN = '/\G[+-]?(?:[0-9]+\.[0-9]*[eE][+-]?[0-9]+|\.?[0-9]+[eE][+-]?[0-9]+|[0-9]*\.[0-9]+|[0-9]+)/';
+
+    /**
      * Constructor
      */
     public function __construct()
@@ -771,84 +778,38 @@ class Turtle extends Ntriples
     /**
      * Parses a numeric value, either of type integer, decimal or double
      *
+     * Takes the longest match of the grammar rules INTEGER, DECIMAL and DOUBLE.
+     * A dot therefore belongs to the number only if digits or an exponent
+     * follow it, otherwise it terminates the statement, e.g. "ex:p 1." or
+     * "( 1. )".
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-INTEGER
+     * @see https://www.w3.org/TR/turtle/#grammar-production-DECIMAL
+     * @see https://www.w3.org/TR/turtle/#grammar-production-DOUBLE
+     *
      * @ignore
      */
     protected function parseNumber()
     {
-        $value = '';
-        $datatype = RdfNamespace::get('xsd').'integer';
+        if (!preg_match(self::NUMBER_PATTERN, $this->data, $match, 0, $this->bytePos)) {
+            $c = $this->peek();
 
-        $c = $this->read();
-
-        // read optional sign character
-        if ('+' == $c || '-' == $c) {
-            $value .= $c;
-            $c = $this->read();
+            throw new Exception("Turtle Parse Error: expected an RDF value here, found '$c'", $this->line, $this->column);
         }
 
-        while (ctype_digit($c)) {
-            $value .= $c;
-            $c = $this->read();
+        $value = $match[0];
+        for ($i = \strlen($value); $i > 0; --$i) {
+            $this->read();
         }
 
-        if ('.' == $c || 'e' == $c || 'E' == $c) {
-            // read optional fractional digits
-            if ('.' == $c) {
-                if (self::isWhitespace($this->peek())) {
-                    // We're parsing an integer that did not have a space before the
-                    // period to end the statement
-                } else {
-                    $value .= $c;
-                    $c = $this->read();
-                    while (ctype_digit($c)) {
-                        $value .= $c;
-                        $c = $this->read();
-                    }
-
-                    if (1 == mb_strlen($value, 'UTF-8')) {
-                        // We've only parsed a '.'
-                        throw new Exception('Turtle Parse Error: object for statement missing', $this->line, $this->column);
-                    }
-
-                    // We're parsing a decimal or a double
-                    $datatype = RdfNamespace::get('xsd').'decimal';
-                }
-            } else {
-                if (0 == mb_strlen($value, 'UTF-8')) {
-                    // We've only parsed an 'e' or 'E'
-                    throw new Exception('Turtle Parse Error: object for statement missing', $this->line, $this->column);
-                }
-            }
-
-            // read optional exponent
-            if ('e' == $c || 'E' == $c) {
-                $datatype = RdfNamespace::get('xsd').'double';
-                $value .= $c;
-
-                $c = $this->read();
-                if ('+' == $c || '-' == $c) {
-                    $value .= $c;
-                    $c = $this->read();
-                }
-
-                if (!ctype_digit($c)) {
-                    throw new Exception('Turtle Parse Error: exponent value missing', $this->line, $this->column);
-                }
-
-                $value .= $c;
-
-                $c = $this->read();
-                while (ctype_digit($c)) {
-                    $value .= $c;
-                    $c = $this->read();
-                }
-            }
+        if (false !== strpbrk($value, 'eE')) {
+            $datatype = RdfNamespace::get('xsd').'double';
+        } elseif (str_contains($value, '.')) {
+            $datatype = RdfNamespace::get('xsd').'decimal';
+        } else {
+            $datatype = RdfNamespace::get('xsd').'integer';
         }
 
-        // Unread last character, it isn't part of the number
-        $this->unread($c);
-
-        // Return result as a typed literal
         return [
             'type' => 'literal',
             'value' => $value,
@@ -1194,9 +1155,16 @@ class Turtle extends Ntriples
 
     /**
      * Steps back, restoring the previous character read() to the input buffer
+     *
+     * @param string|-1 $chars characters returned by read(), or -1 for the end
+     *                         of the input, which puts nothing back
      */
     protected function unread($chars)
     {
+        if (-1 === $chars) {
+            return;
+        }
+
         $this->column -= mb_strlen($chars, 'UTF-8');
         $this->bytePos -= \strlen($chars);
         if ($this->bytePos < 0) {
