@@ -88,7 +88,7 @@ class NtriplesArray extends Ntriples
                 foreach ($values as $value) {
                     $triples[] = [
                         's' => $this->serialiseResource($resource),
-                        'p' => '<'.$this->escapeString($property).'>',
+                        'p' => $this->serialiseIri($property),
                         'o' => $this->serialiseValue($value),
                     ];
                 }

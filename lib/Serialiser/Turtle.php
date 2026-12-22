@@ -43,6 +43,7 @@ use EasyRdf\Literal;
 use EasyRdf\RdfNamespace;
 use EasyRdf\Resource;
 use EasyRdf\Serialiser;
+use rdfHelpers\NtriplesUtil;
 
 /**
  * Class to serialise an EasyRdf\Graph to Turtle
@@ -55,20 +56,41 @@ use EasyRdf\Serialiser;
  */
 class Turtle extends Serialiser
 {
+    /**
+     * Local part of a prefixed name (PN_LOCAL) without backslash escapes,
+     * which this serialiser does not write: other names are not shortened.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-PN_LOCAL
+     */
+    private const PN_LOCAL_PATTERN = '/^(?:(?:[_:0-9]|%[0-9A-Fa-f]{2}|'.self::PN_CHARS_BASE.')'.
+        '(?:(?:[-_.:0-9\x{00B7}\x{0300}-\x{036F}\x{203F}-\x{2040}]|%[0-9A-Fa-f]{2}|'.self::PN_CHARS_BASE.')*'.
+        '(?:[-_:0-9\x{00B7}\x{0300}-\x{036F}\x{203F}-\x{2040}]|%[0-9A-Fa-f]{2}|'.self::PN_CHARS_BASE.'))?)?$/uD';
+
+    /**
+     * PN_CHARS_BASE of the Turtle grammar
+     */
+    private const PN_CHARS_BASE = '[A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{02FF}\x{0370}-\x{037D}'.
+        '\x{037F}-\x{1FFF}\x{200C}-\x{200D}\x{2070}-\x{218F}\x{2C00}-\x{2FEF}\x{3001}-\x{D7FF}'.
+        '\x{F900}-\x{FDCF}\x{FDF0}-\x{FFFD}\x{10000}-\x{EFFFF}]';
+
     private $outputtedBnodes = [];
 
     /**
      * Given a IRI string, escape and enclose in angle brackets.
      *
+     * Characters not allowed in an IRIREF are written as \uXXXX; all others,
+     * including non-ASCII characters, are kept as they are.
+     *
      * @param string $resourceIri
      *
      * @return string
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-IRIREF
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
      */
     public static function escapeIri($resourceIri)
     {
-        $escapedIri = str_replace('>', '\\>', $resourceIri);
-
-        return "<$escapedIri>";
+        return '<'.NtriplesUtil::escapeIri($resourceIri).'>';
     }
 
     /**
@@ -124,7 +146,9 @@ class Turtle extends Serialiser
 
         $short = RdfNamespace::shorten($resource, $createNamespace);
 
-        if ($short) {
+        // RdfNamespace::shorten() is also used for display, so it accepts
+        // local parts that are not valid in a Turtle prefixed name
+        if ($short && 1 === preg_match(self::PN_LOCAL_PATTERN, substr($short, strpos($short, ':') + 1))) {
             $this->addPrefix($short);
 
             return $short;
@@ -305,7 +329,7 @@ class Turtle extends Serialiser
         $turtle = '';
         foreach ($this->prefixes as $prefix => $count) {
             $url = RdfNamespace::get($prefix);
-            $turtle .= "@prefix $prefix: <$url> .\n";
+            $turtle .= "@prefix $prefix: ".self::escapeIri($url)." .\n";
         }
 
         return $turtle;

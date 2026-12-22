@@ -285,6 +285,47 @@ class NtriplesTest extends TestCase
     }
 
     /**
+     * Characters not allowed in an IRIREF are written as \uXXXX, other
+     * characters, including non-ASCII ones, are kept; this applies to
+     * subjects, predicates, objects and datatypes alike.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41IriEscaping()
+    {
+        $this->graph->add(
+            'http://example.com/person#name="Ηλίας"',
+            'http://example.com/p"',
+            new Literal('Ilias', null, 'http://example.com/type"')
+        );
+
+        $this->assertSame(
+            '<http://example.com/person#name=\u0022Ηλίας\u0022> <http://example.com/p\u0022> '.
+            '"Ilias"^^<http://example.com/type\u0022> .'."\n",
+            $this->serialiser->serialise($this->graph, 'ntriples')
+        );
+    }
+
+    /**
+     * What the serialiser writes, the parser reads back unchanged.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41IriRoundTrip()
+    {
+        $iri = "http://example.com/a b\t<c>\"d\"{e}|f^g`h\\i/Ηλίας";
+        $this->graph->addResource($iri, 'http://example.com/p', $iri);
+
+        $parsed = new Graph();
+        $parsed->parse($this->serialiser->serialise($this->graph, 'ntriples'), 'ntriples');
+
+        $this->assertSame(
+            [$iri => ['http://example.com/p' => [['type' => 'uri', 'value' => $iri]]]],
+            $parsed->toRdfPhp()
+        );
+    }
+
+    /**
      * @see https://github.com/easyrdf/easyrdf/issues/219
      * @see https://phabricator.wikimedia.org/T76854
      */

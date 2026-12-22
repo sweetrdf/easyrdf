@@ -75,9 +75,93 @@ class TurtleTest extends TestCase
     public function testEscapeIriAngleBracket()
     {
         $this->assertSame(
-            '<http://google.com/search?q=<\>>',
+            '<http://google.com/search?q=\u003C\u003E>',
             Turtle::escapeIri('http://google.com/search?q=<>')
         );
+    }
+
+    /**
+     * Characters not allowed in an IRIREF are written as \uXXXX, other
+     * characters, including non-ASCII ones, are kept.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41EscapeIri()
+    {
+        $this->assertSame(
+            '<http://example.com/person#name=\u0022Ηλίας\u0022>',
+            Turtle::escapeIri('http://example.com/person#name="Ηλίας"')
+        );
+    }
+
+    /**
+     * What the serialiser writes, the parser reads back unchanged.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41IriRoundTrip()
+    {
+        $iri = "http://example.com/a b\t<c>\"d\"{e}|f^g`h\\i/Ηλίας";
+        $this->graph->addResource($iri, 'http://example.com/p', $iri);
+
+        $parsed = new Graph();
+        $parsed->parse($this->serialiser->serialise($this->graph, 'turtle'), 'turtle');
+
+        $this->assertSame(
+            [$iri => ['http://example.com/p' => [['type' => 'uri', 'value' => $iri]]]],
+            $parsed->toRdfPhp()
+        );
+    }
+
+    /**
+     * A URI is written as a prefixed name only if its local part is a valid
+     * PN_LOCAL, otherwise as a full IRI.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41PrefixedNameOnlyForValidLocalName()
+    {
+        $foaf = 'http://xmlns.com/foaf/0.1/';
+        $expected = [
+            'name' => 'foaf:name',
+            'a.b' => 'foaf:a.b',
+            '123' => 'foaf:123',
+            'Ηλίας' => 'foaf:Ηλίας',
+            'a%20b' => 'foaf:a%20b',
+            '' => 'foaf:',
+            'a"b' => '<http://xmlns.com/foaf/0.1/a\u0022b>',
+            'a b' => '<http://xmlns.com/foaf/0.1/a\u0020b>',
+            'a.' => '<http://xmlns.com/foaf/0.1/a.>',
+            '-a' => '<http://xmlns.com/foaf/0.1/-a>',
+            'a%2' => '<http://xmlns.com/foaf/0.1/a%2>',
+            "name\n" => '<http://xmlns.com/foaf/0.1/name\u000A>',
+        ];
+
+        $actual = [];
+        foreach (array_keys($expected) as $local) {
+            $actual[$local] = $this->serialiser->serialiseResource($foaf.$local);
+        }
+
+        $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * Prefixed names and full IRIs written by the serialiser are read back
+     * unchanged.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/41
+     */
+    public function testIssue41PrefixedNameRoundTrip()
+    {
+        $foaf = 'http://xmlns.com/foaf/0.1/';
+        foreach (['name', 'a.b', '123', 'Ηλίας', 'a%20b', '', 'a"b', 'a b', 'a.', '-a', "name\n"] as $local) {
+            $this->graph->addResource($foaf.$local, $foaf.'knows', $foaf.$local);
+        }
+
+        $parsed = new Graph();
+        $parsed->parse($this->serialiser->serialise($this->graph, 'turtle'), 'turtle');
+
+        $this->assertSame($this->graph->toRdfPhp(), $parsed->toRdfPhp());
     }
 
     public function testQuotedString()
@@ -127,7 +211,7 @@ class TurtleTest extends TestCase
     {
         $res = $this->graph->resource('http://google.com/search?q=<>');
         $this->assertSame(
-            '<http://google.com/search?q=<\>>',
+            '<http://google.com/search?q=\u003C\u003E>',
             $this->serialiser->serialiseResource($res)
         );
     }
