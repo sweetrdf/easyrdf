@@ -42,7 +42,6 @@ namespace Tests\EasyRdf;
 use EasyRdf\Format;
 use EasyRdf\Graph;
 use EasyRdf\Http;
-use EasyRdf\Http\Client;
 use EasyRdf\Literal;
 use EasyRdf\ParsedUri;
 use EasyRdf\RdfNamespace;
@@ -394,17 +393,24 @@ class GraphTest extends TestCase
     }
 
     /**
-     * Set up a Graph instance using a real Client to load a CONSTRUCT result.
+     * Graph::load() must only accept RDF graph formats, otherwise SPARQL
+     * endpoints answer a CONSTRUCT query with a format we cannot parse.
      *
+     * @see https://github.com/sweetrdf/easyrdf/issues/47
      * @see https://github.com/sweetrdf/easyrdf/pull/48
      */
     public function testIssue47GraphLoadRdfFile(): void
     {
-        Http::setDefaultHttpClient(new Client());
+        $url = 'http://example.com/sparql?query=construct+%7B+%3Fs+%3Fq+%3Fr+%7D+where+%7B+%3Fs+%3Fp+%3Fo+.+%3Fo+%3Fq+%3Fr+%7D+limit+1';
+        $this->client->addMock('GET', $url, readFixture('foaf.ttl'), [
+            'headers' => ['Content-Type' => 'text/turtle'],
+        ]);
+
         $graph = new Graph();
-        $url = 'https://query.wikidata.org/sparql?query=construct+%7B+%3Fs+%3Fq+%3Fr+%7D+where+%7B+%3Fs+%3Fp+%3Fo+.+%3Fo+%3Fq+%3Fr+%7D+limit+1';
         $tripleCount = $graph->load($url);
+
         $this->assertTrue(0 < $tripleCount);
+        $this->assertAcceptHeaderOnlyListsParsableFormats($this->client->getHeader('Accept'));
     }
 
     public function testNewAndLoad()

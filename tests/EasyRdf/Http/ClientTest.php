@@ -39,6 +39,7 @@ namespace Tests\EasyRdf\Http;
 
 use EasyRdf\Http\Client;
 use EasyRdf\Resource;
+use Test\LocalHttpServer;
 use Test\TestCase;
 
 class ClientTest extends TestCase
@@ -49,6 +50,21 @@ class ClientTest extends TestCase
      * @var Client
      */
     protected $client;
+
+    /**
+     * Local web server for tests which send real requests
+     */
+    private static LocalHttpServer $server;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$server = new LocalHttpServer();
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::$server->stop();
+    }
 
     /**
      * Set up the test suite before each test
@@ -287,13 +303,16 @@ class ClientTest extends TestCase
      */
     public function testRequestGetParamsGiven(): void
     {
+        $this->client = new Client(self::$server->getBaseUri().'/path');
         $this->client->setParameterGet('foo', 'bar');
 
         $response = $this->client->request();
 
-        // note: no real request was sent
-
-        $this->assertEquals(200, $response->getStatus());
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame(
+            ['method' => 'GET', 'uri' => '/path?foo=bar'],
+            json_decode($response->getBody(), true)
+        );
     }
 
     /**
@@ -309,8 +328,14 @@ class ClientTest extends TestCase
      */
     public function testIssue271()
     {
-        $this->client = new Client('https://query.wikidata.org?query=');
+        // URI without path
+        $this->client = new Client(self::$server->getBaseUri().'?query=');
         $response = $this->client->request('GET');
+
         $this->assertTrue($response->isSuccessful());
+        $this->assertSame(
+            ['method' => 'GET', 'uri' => '/?query='],
+            json_decode($response->getBody(), true)
+        );
     }
 }

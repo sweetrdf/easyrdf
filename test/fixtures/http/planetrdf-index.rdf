@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF
+  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  xmlns="http://purl.org/rss/1.0/">
+
+  <channel rdf:about="http://planetrdf.com/">
+    <title>Planet RDF</title>
+    <link>http://planetrdf.com/</link>
+    <description>It's triples all the way down</description>
+    <items>
+      <rdf:Seq>
+        <rdf:li rdf:resource="https://example.org/blog/first-post"/>
+        <rdf:li rdf:resource="https://example.org/blog/second-post"/>
+      </rdf:Seq>
+    </items>
+  </channel>
+
+  <item rdf:about="https://example.org/blog/first-post">
+    <title>First post</title>
+    <link>https://example.org/blog/first-post</link>
+  </item>
+
+  <item rdf:about="https://example.org/blog/second-post">
+    <title>Second post</title>
+    <link>https://example.org/blog/second-post</link>
+  </item>
+</rdf:RDF>

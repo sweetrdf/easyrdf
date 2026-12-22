@@ -50,7 +50,7 @@ use Test\TestCase;
 
 class ClientTest extends TestCase
 {
-    private HttpClient $client;
+    private MockClient $client;
 
     private Client $sparql;
 
@@ -612,27 +612,21 @@ class ClientTest extends TestCase
     }
 
     /**
+     * A CONSTRUCT query must only accept RDF graph formats, otherwise SPARQL
+     * endpoints answer with a format we cannot parse.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/47
      * @see https://github.com/sweetrdf/easyrdf/pull/48
      */
     public function testIssue47CorrectHeaderForConstructQueries(): void
     {
-        Http::setDefaultHttpClient(new HttpClient());
-        $query = 'construct { ?s ?q ?r } where { ?s ?p ?o . ?o ?q ?r } limit 1';
+        $this->client->addMock('GET', null, readFixture('foaf.ttl'), [
+            'headers' => ['Content-Type' => 'text/turtle'],
+        ]);
 
-        /*
-         * use DBpedia's SPARQL endpoint to check result
-         */
-        $endpointUrl = 'https://dbpedia.org/sparql';
-        $endPoint = new Client($endpointUrl);
-        $result = $endPoint->query($query);
-        $this->assertTrue($result instanceof Graph, '$result is an instance of '.get_class($result));
+        $result = $this->sparql->query('construct { ?s ?q ?r } where { ?s ?p ?o . ?o ?q ?r } limit 1');
 
-        /*
-         * use Wikidata's SPARQL endpoint to check result
-         */
-        $endpointUrl = 'https://query.wikidata.org/sparql';
-        $endPoint = new Client($endpointUrl);
-        $result = $endPoint->query($query);
-        $this->assertTrue($result instanceof Graph, '$result is an instance of '.get_class($result));
+        $this->assertInstanceOf(Graph::class, $result);
+        $this->assertAcceptHeaderOnlyListsParsableFormats($this->client->getHeader('Accept'));
     }
 }

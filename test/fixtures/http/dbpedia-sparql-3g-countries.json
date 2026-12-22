@@ -1,0 +1,13 @@
+{
+  "head": {
+    "vars": ["country", "label"]
+  },
+  "results": {
+    "bindings": [
+      {
+        "country": {"type": "uri", "value": "http://dbpedia.org/resource/3G_countries"},
+        "label": {"type": "literal", "xml:lang": "en", "value": "3G countries"}
+      }
+    ]
+  }
+}
