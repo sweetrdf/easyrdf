@@ -972,20 +972,16 @@ class Turtle extends Ntriples
 
             $c = $this->read();
             while (self::isNameChar($c)) {
+                if ('.' === $c && !$this->isDotInsideName()) {
+                    break;
+                }
+
                 if ('\\' == $c) {
                     $localName .= $this->readLocalEscapedChar();
                 } else {
                     $localName .= $c;
                 }
                 $c = $this->read();
-            }
-
-            // Last char of name must not be a dot
-            if (mb_substr($localName, -1) === '.') {
-                $localName = substr_replace($localName, '', -1);
-                $this->unread($c); // step back
-                $this->unread('.'); // return dot to input buffer
-                $c = $this->read(); // read, because below the unread($c) is done for all cases
             }
         }
 
@@ -1033,6 +1029,10 @@ class Turtle extends Ntriples
         $name = $c;
         $c = $this->read();
         while (self::isNameChar($c)) {
+            if ('.' === $c && !$this->isDotInsideName()) {
+                break;
+            }
+
             $name .= $c;
             $c = $this->read();
         }
@@ -1172,6 +1172,27 @@ class Turtle extends Ntriples
     }
 
     /**
+     * Decides whether a dot which was just read belongs to the current name.
+     *
+     * Local names and blank node labels may contain dots, but must not end
+     * with one (see PN_LOCAL and BLANK_NODE_LABEL in the Turtle grammar).
+     * So the dot belongs to the name only if the sequence of dots it starts
+     * is followed by another name character. Otherwise the dot terminates
+     * the statement or the input is invalid.
+     *
+     * Does not move the pointer position.
+     *
+     * @see https://www.w3.org/TR/turtle/#grammar-production-PN_LOCAL
+     */
+    private function isDotInsideName(): bool
+    {
+        $pos = $this->bytePos + strspn($this->data, '.', $this->bytePos);
+        $next = mb_substr(substr($this->data, $pos, 4), 0, 1, 'UTF-8');
+
+        return '' !== $next && self::isNameChar($next);
+    }
+
+    /**
      * Steps back, restoring the previous character read() to the input buffer
      */
     protected function unread($chars)
@@ -1230,12 +1251,15 @@ class Turtle extends Ntriples
     }
 
     /**
-     * @param non-empty-string $c
+     * @param non-empty-string|-1 $c character, or -1 at the end of the input
      *
      * @ignore
      */
     public static function isPrefixStartChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         // ord - Convert the first byte of a string to a value between 0 and 255
         $o = \ord($c[0]);
 
@@ -1249,6 +1273,9 @@ class Turtle extends Ntriples
     /** @ignore */
     public static function isNameStartChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         return
             '\\' == $c
             || '_' == $c
@@ -1259,12 +1286,15 @@ class Turtle extends Ntriples
     }
 
     /**
-     * @param non-empty-string $c
+     * @param non-empty-string|-1 $c character, or -1 at the end of the input
      *
      * @ignore
      */
     public static function isNameChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         // ord - Convert the first byte of a string to a value between 0 and 255
         $o = \ord($c[0]);
 
@@ -1291,6 +1321,9 @@ class Turtle extends Ntriples
     /** @ignore */
     public static function isPrefixChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         $o = \ord($c);
 
         return
@@ -1306,6 +1339,9 @@ class Turtle extends Ntriples
     /** @ignore */
     public static function isLanguageStartChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         $o = \ord($c);
 
         return
@@ -1316,6 +1352,9 @@ class Turtle extends Ntriples
     /** @ignore */
     public static function isLanguageChar($c)
     {
+        if ($c == -1) {
+            return false;
+        }
         $o = \ord($c);
 
         return

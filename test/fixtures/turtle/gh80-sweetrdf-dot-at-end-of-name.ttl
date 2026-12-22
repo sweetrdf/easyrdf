@@ -1,0 +1,9 @@
+@prefix ex: <http://example.org/>.
+ex:s ex:p ex:a.
+ex:s ex:q ex:b; ex:r ex:c.
+ex:s ex:t ex:d, ex:e.
+ex:s ex:u ex:f.g.
+ex:s ex:v ex:h..i.
+ex:s ex:w _:b.
+_:b ex:x _:c.d.
+_:c.d ex:y ex:z.

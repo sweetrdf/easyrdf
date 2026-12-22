@@ -669,4 +669,66 @@ class TurtleTest extends TestCase
     {
         $this->turtleTestCase('gh42-sweetrdf-geosparql');
     }
+
+    /**
+     * Error parsing Turtle when the file does not end with a newline
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80()
+    {
+        $this->turtleTestCase('gh80-sweetrdf-without-ending-whitespace');
+    }
+
+    /**
+     * Local names and blank node labels may contain dots, but must not end
+     * with one: a dot directly following a name terminates the statement.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80DotAtEndOfName()
+    {
+        $this->turtleTestCase('gh80-sweetrdf-dot-at-end-of-name');
+    }
+
+    /**
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80SingleCharLocalNameWithoutEndingWhitespace()
+    {
+        $this->turtleTestCase('gh80-sweetrdf-single-char-local-name-without-ending-whitespace');
+    }
+
+    /**
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80BlankNodeWithoutEndingWhitespace()
+    {
+        $this->turtleTestCase('gh80-sweetrdf-bnode-without-ending-whitespace');
+    }
+
+    /**
+     * A name must not end with a sequence of dots: "ex:ab.." is the name "ab"
+     * followed by two dots, which is invalid.
+     *
+     * Only the exception type is checked: the message depends on how the
+     * superfluous dot is handled afterwards, which is not part of this test.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80LocalNameEndsWithDotsBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->parseTurtle('turtle/gh80-sweetrdf-local-name-ends-with-dots-bad.ttl');
+    }
+
+    /**
+     * @see testIssue80LocalNameEndsWithDotsBad
+     * @see https://github.com/sweetrdf/easyrdf/issues/80
+     */
+    public function testIssue80BlankNodeEndsWithDotsBad()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->parseTurtle('turtle/gh80-sweetrdf-bnode-ends-with-dots-bad.ttl');
+    }
 }
