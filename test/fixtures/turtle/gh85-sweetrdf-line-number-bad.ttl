@@ -1,0 +1,11 @@
+@prefix ex: <http://example.org/>.
+ex:a ex:b ex:c
+.
+ex:d ex:e [
+  ex:f ex:g
+] .
+ex:h ex:i ex:Foo
+.
+ex:n ex:o """multi
+line""" .
+ex:j ex:k ex:l ex:m .

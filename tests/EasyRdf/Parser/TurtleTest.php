@@ -733,6 +733,42 @@ class TurtleTest extends TestCase
     }
 
     /**
+     * Line breaks that are read again after stepping back, e.g. after a name
+     * at the end of a line or inside a multi-line blank node, must not shift
+     * the reported position.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/85
+     */
+    public function testIssue85LineNumberOfParseError()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            "Turtle Parse Error: expected '.', found 'e' on line 11, column 17"
+        );
+        $this->parseTurtle('turtle/gh85-sweetrdf-line-number-bad.ttl');
+    }
+
+    /**
+     * Columns count characters, not bytes; only LF starts a new line, CR is
+     * an ordinary character.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/85
+     */
+    public function testIssue85ColumnWithMultibyteCharactersAndCrlf()
+    {
+        $this->expectException('EasyRdf\Parser\Exception');
+        $this->expectExceptionMessage(
+            "Turtle Parse Error: expected '.', found 'e' on line 3, column 20"
+        );
+        $this->turtleParser->parse(
+            new Graph(),
+            "@prefix ex: <http://example.org/>.\r\nex:s ex:p \"Ä\" .\r\nex:s ex:p\r\"Ελλάς\" ex:o .",
+            'turtle',
+            $this->baseUri
+        );
+    }
+
+    /**
      * A dot after a number belongs to the number only if digits or an
      * exponent follow it, otherwise it terminates the statement, also at the
      * end of the input and directly before a comment or the next subject.

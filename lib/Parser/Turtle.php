@@ -64,9 +64,6 @@ class Turtle extends Ntriples
     protected $predicate;
     protected $object;
 
-    protected $line;
-    protected $column;
-
     protected $bytePos;
     protected $dataLength;
 
@@ -109,9 +106,6 @@ class Turtle extends Ntriples
         $this->subject = null;
         $this->predicate = null;
         $this->object = null;
-
-        $this->line = 1;
-        $this->column = 1;
 
         $this->bytePos = 0;
         $this->dataLength = null;
@@ -207,9 +201,9 @@ class Turtle extends Ntriples
         } elseif ('base' == $directive || '@base' == $directive) {
             $this->parseBase();
         } elseif (0 == mb_strlen($directive, 'UTF-8')) {
-            throw new Exception('Turtle Parse Error: directive name is missing, expected @prefix or @base', $this->line, $this->column);
+            throw $this->parseError('directive name is missing, expected @prefix or @base');
         } else {
-            throw new Exception("Turtle Parse Error: unknown directive \"$directive\"", $this->line, $this->column);
+            throw $this->parseError("unknown directive \"$directive\"");
         }
     }
 
@@ -233,7 +227,7 @@ class Turtle extends Ntriples
             } elseif (self::isWhitespace($c)) {
                 break;
             } elseif (-1 == $c) {
-                throw new Exception('Turtle Parse Error: unexpected end of file while reading prefix id', $this->line, $this->column);
+                throw $this->parseError('unexpected end of file while reading prefix id');
             }
 
             $prefixID .= $c;
@@ -375,7 +369,7 @@ class Turtle extends Ntriples
             if ('uri' == $value['type'] || 'bnode' == $value['type']) {
                 $this->subject = $value;
             } else {
-                throw new Exception('Turtle Parse Error: illegal subject type: '.$value['type'], $this->line, $this->column);
+                throw $this->parseError('illegal subject type: '.$value['type']);
             }
         }
     }
@@ -411,7 +405,7 @@ class Turtle extends Ntriples
         if ('uri' == $predicate['type']) {
             return $predicate;
         } else {
-            throw new Exception('Turtle Parse Error: Illegal predicate type: '.$predicate['type'], $this->line, $this->column);
+            throw $this->parseError('Illegal predicate type: '.$predicate['type']);
         }
     }
 
@@ -580,9 +574,9 @@ class Turtle extends Ntriples
             // integer or double, e.g. 123 or 1.2e3
             return $this->parseNumber();
         } elseif (-1 == $c) {
-            throw new Exception('Turtle Parse Error: unexpected end of file while reading value', $this->line, $this->column);
+            throw $this->parseError('unexpected end of file while reading value');
         } else {
-            throw new Exception("Turtle Parse Error: expected an RDF value here, found '$c'", $this->line, $this->column);
+            throw $this->parseError("expected an RDF value here, found '$c'");
         }
     }
 
@@ -607,9 +601,9 @@ class Turtle extends Ntriples
             $lang = '';
             $c = $this->read();
             if (-1 == $c) {
-                throw new Exception('Turtle Parse Error: unexpected end of file while reading language', $this->line, $this->column);
+                throw $this->parseError('unexpected end of file while reading language');
             } elseif (!self::isLanguageStartChar($c)) {
-                throw new Exception("Turtle Parse Error: expected a letter, found '$c'", $this->line, $this->column);
+                throw $this->parseError("expected a letter, found '$c'");
             }
 
             $lang .= $c;
@@ -622,7 +616,7 @@ class Turtle extends Ntriples
                 if (self::isLanguageChar($c)) {
                     $lang .= $c;
                 } else {
-                    throw new Exception("Turtle Parse Error: illegal language tag char: '$c'", $this->line, $this->column);
+                    throw $this->parseError("illegal language tag char: '$c'");
                 }
                 $c = $this->read();
             }
@@ -649,7 +643,7 @@ class Turtle extends Ntriples
                     'datatype' => $datatype['value'],
                 ];
             } else {
-                throw new Exception('Turtle Parse Error: illegal datatype type: '.$datatype['type'], $this->line, $this->column);
+                throw $this->parseError('illegal datatype type: '.$datatype['type']);
             }
         } else {
             return [
@@ -714,7 +708,7 @@ class Turtle extends Ntriples
             if ($c == $closingCharacter) {
                 break;
             } elseif (-1 == $c) {
-                throw new Exception('Turtle Parse Error: unexpected end of file while reading string', $this->line, $this->column);
+                throw $this->parseError('unexpected end of file while reading string');
             }
 
             $str .= $c;
@@ -723,7 +717,7 @@ class Turtle extends Ntriples
                 // This escapes the next character, which might be a ' or a "
                 $c = $this->read();
                 if (-1 == $c) {
-                    throw new Exception('Turtle Parse Error: unexpected end of file while reading string', $this->line, $this->column);
+                    throw $this->parseError('unexpected end of file while reading string');
                 }
                 $str .= $c;
             }
@@ -753,7 +747,7 @@ class Turtle extends Ntriples
             $c = $this->read();
 
             if (-1 == $c) {
-                throw new Exception('Turtle Parse Error: unexpected end of file while reading long string', $this->line, $this->column);
+                throw $this->parseError('unexpected end of file while reading long string');
             } elseif ($c == $closingCharacter) {
                 ++$doubleQuoteCount;
             } else {
@@ -766,7 +760,7 @@ class Turtle extends Ntriples
                 // This escapes the next character, which might be a ' or "
                 $c = $this->read();
                 if (-1 == $c) {
-                    throw new Exception('Turtle Parse Error: unexpected end of file while reading long string', $this->line, $this->column);
+                    throw $this->parseError('unexpected end of file while reading long string');
                 }
                 $str .= $c;
             }
@@ -794,7 +788,7 @@ class Turtle extends Ntriples
         if (!preg_match(self::NUMBER_PATTERN, $this->data, $match, 0, $this->bytePos)) {
             $c = $this->peek();
 
-            throw new Exception("Turtle Parse Error: expected an RDF value here, found '$c'", $this->line, $this->column);
+            throw $this->parseError("expected an RDF value here, found '$c'");
         }
 
         $value = $match[0];
@@ -836,7 +830,7 @@ class Turtle extends Ntriples
             if ('>' == $c) {
                 break;
             } elseif (-1 == $c) {
-                throw new Exception('Turtle Parse Error: unexpected end of file while reading URI', $this->line, $this->column);
+                throw $this->parseError('unexpected end of file while reading URI');
             }
 
             $uri .= $c;
@@ -845,7 +839,7 @@ class Turtle extends Ntriples
                 // This escapes the next character, which might be a '>'
                 $c = $this->read();
                 if (-1 == $c) {
-                    throw new Exception('Turtle Parse Error: unexpected end of file while reading URI', $this->line, $this->column);
+                    throw $this->parseError('unexpected end of file while reading URI');
                 }
                 $uri .= $c;
             }
@@ -871,10 +865,10 @@ class Turtle extends Ntriples
         // First character should be a ':' or a letter
         $c = $this->read();
         if (-1 == $c) {
-            throw new Exception('Turtle Parse Error: unexpected end of file while readying value', $this->line, $this->column);
+            throw $this->parseError('unexpected end of file while readying value');
         }
         if (':' != $c && !self::isPrefixStartChar($c)) {
-            throw new Exception("Turtle Parse Error: expected a ':' or a letter, found '$c'", $this->line, $this->column);
+            throw $this->parseError("expected a ':' or a letter, found '$c'");
         }
 
         $namespace = null;
@@ -884,7 +878,7 @@ class Turtle extends Ntriples
             if (isset($this->namespaces[''])) {
                 $namespace = $this->namespaces[''];
             } else {
-                throw new Exception('Turtle Parse Error: default namespace used but not defined', $this->line, $this->column);
+                throw $this->parseError('default namespace used but not defined');
             }
         } else {
             // $c is the first letter of the prefix
@@ -917,7 +911,7 @@ class Turtle extends Ntriples
             if (isset($this->namespaces[$prefix])) {
                 $namespace = $this->namespaces[$prefix];
             } else {
-                throw new Exception("Turtle Parse Error: namespace prefix '$prefix' used but not defined", $this->line, $this->column);
+                throw $this->parseError("namespace prefix '$prefix' used but not defined");
             }
         }
 
@@ -963,7 +957,7 @@ class Turtle extends Ntriples
         if (self::isLocalEscapedChar($c)) {
             return $c;
         } else {
-            throw new Exception("found '".$c."', expected one of: ".implode(', ', self::$localEscapedChars), $this->line, $this->column);
+            throw $this->parseError("found '".$c."', expected one of: ".implode(', ', self::$localEscapedChars));
         }
     }
 
@@ -981,9 +975,9 @@ class Turtle extends Ntriples
         // Read the node ID
         $c = $this->read();
         if (-1 == $c) {
-            throw new Exception('Turtle Parse Error: unexpected end of file while reading node id', $this->line, $this->column);
+            throw $this->parseError('unexpected end of file while reading node id');
         } elseif (!self::isNameStartChar($c)) {
-            throw new Exception("Turtle Parse Error: expected a letter, found '$c'", $this->line, $this->column);
+            throw $this->parseError("expected a letter, found '$c'");
         }
 
         // Read all following letter and numbers, they are part of the name
@@ -1025,7 +1019,7 @@ class Turtle extends Ntriples
     protected function verifyCharacterOrFail($c, $expected)
     {
         if (-1 == $c) {
-            throw new Exception('Turtle Parse Error: unexpected end of file', $this->line, $this->column);
+            throw $this->parseError('unexpected end of file');
         } elseif (false === strpbrk($c, $expected)) {
             $msg = 'expected ';
             for ($i = 0; $i < \strlen($expected); ++$i) {
@@ -1036,7 +1030,7 @@ class Turtle extends Ntriples
             }
             $msg .= ", found '$c'";
 
-            throw new Exception("Turtle Parse Error: $msg", $this->line, $this->column);
+            throw $this->parseError($msg);
         }
     }
 
@@ -1100,13 +1094,6 @@ class Turtle extends Ntriples
             return -1;
         }
         $this->bytePos += \strlen($char);
-        // Keep tracks of which line we are on (0A = Line Feed)
-        if ("\x0A" == $char) {
-            ++$this->line;
-            $this->column = 1;
-        } else {
-            ++$this->column;
-        }
 
         return $char;
     }
@@ -1165,14 +1152,32 @@ class Turtle extends Ntriples
             return;
         }
 
-        $this->column -= mb_strlen($chars, 'UTF-8');
         $this->bytePos -= \strlen($chars);
         if ($this->bytePos < 0) {
             $this->bytePos = 0;
         }
-        if ($this->column < 1) {
-            $this->column = 1;
-        }
+    }
+
+    /**
+     * Creates a parse error for the current read position.
+     *
+     * Line and column are derived from the byte position, the only position
+     * the parser keeps: reading back and forth (see unread()) cannot make
+     * them drift apart.
+     *
+     * @see https://github.com/sweetrdf/easyrdf/issues/85
+     */
+    protected function parseError(string $message): Exception
+    {
+        $consumed = substr($this->data, 0, $this->bytePos);
+        $lineStart = strrpos($consumed, "\x0A");
+        $currentLine = false === $lineStart ? $consumed : substr($consumed, $lineStart + 1);
+
+        return new Exception(
+            'Turtle Parse Error: '.$message,
+            substr_count($consumed, "\x0A") + 1,
+            mb_strlen($currentLine, 'UTF-8') + 1
+        );
     }
 
     /**
