@@ -117,6 +117,46 @@ class TurtleTest extends TestCase
         );
     }
 
+    /**
+     * @dataProvider blankNodePropertyListAsSubjectExamples
+     */
+    public function testParseBlankNodePropertyListAsSubject($data, $expectedCount)
+    {
+        $count = $this->turtleParser->parse(
+            new Graph(),
+            $data,
+            'turtle',
+            $this->baseUri
+        );
+        $this->assertSame($expectedCount, $count);
+    }
+
+    public static function blankNodePropertyListAsSubjectExamples()
+    {
+        return [
+            'sole' => [
+                '[ <http://example.com/p> <http://example.com/o> ] .',
+                1,
+            ],
+            'as subject' => [
+                '[ <http://example.com/p> <http://example.com/o> ] <http://example.com/q> <http://example.com/r> .',
+                2,
+            ],
+            'multiple triples' => [
+                '[ <http://example.com/p> <http://example.com/o> ; <http://example.com/q> <http://example.com/r> ] .',
+                2,
+            ],
+            'nested' => [
+                '[ <http://example.com/p> [ <http://example.com/q> <http://example.com/r> ] ] .',
+                2,
+            ],
+            'containing a collection' => [
+                '[ <http://example.com/p> ( <http://example.com/o1> <http://example.com/o2> ) ] .',
+                5,
+            ],
+        ];
+    }
+
     public function testParseUnsupportedFormat()
     {
         $this->expectException('EasyRdf\Exception');
